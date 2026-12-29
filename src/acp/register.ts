@@ -10,6 +10,7 @@ import {
   KIND_HEADER,
   MODELS_STARTUP_WAIT_MS,
   SESSION_HEADER,
+  SUBAGENT_IDLE_TIMEOUT_MS,
 } from "./constants";
 import { createAgyDebugLog } from "./debug";
 import { flagContextToolErrors, stripDuplicateSystemInstructions } from "./context-hook";
@@ -599,8 +600,22 @@ export async function registerAgyAcpProvider(
       track(
         await ctx.session.hook("experimental.idle", async (ev) => {
           if (!ev || disposed || typeof ev.sessionID !== "string" || ev.sessionID.length === 0) return;
-          if ((ev.background?.length ?? 0) > 0) return;
+          const background = ev.background ?? [];
+          // The model can end its turn while a background subagent works, so agy looks idle during the wait.
+          // Keep agy alive for that wait. Otherwise we have to resume the session in a new agy process, which
+          // wrongly tells the model that its subagents stopped (see `renderToolIndex`).
+          //
+          // Other kinds of work don't keep agy alive. I.e. a dev server would hold an unused agy process for two hours
+          // after every turn.
+          //
+          // OpenCode also lists a descendant's work, i.e. a subagent's own subagent. That work wakes the descendant
+          // when it finishes, not this session, so this session isn't waiting for it.
+          const waiting = background.some((work) => work.kind === "subagent" && work.sessionID === ev.sessionID);
           const live = deps.pool.get(ev.sessionID);
+          // OpenCode skips this hook when a user interrupts a turn, so the last limit stays while the subagent works.
+          live?.proc.setIdleLimit(waiting ? SUBAGENT_IDLE_TIMEOUT_MS : undefined);
+          // Only retire a subagent's agy process once its background work is done, because that work can wake it again.
+          if (background.length > 0) return;
           if (!live || live.busy || live.turn) return;
           if (typeof ctx.session?.get !== "function") return;
           let parentID: string | undefined;

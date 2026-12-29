@@ -57,7 +57,11 @@ export interface SessionContextEvent {
 /** `session.hook("experimental.idle")` event. */
 export interface SessionIdleEvent {
   sessionID: string;
-  background: ReadonlyArray<unknown>;
+  /**
+   * Work that is still running for this session or its descendants, i.e. a `subagent` or a `shell`.
+   * Each item's `sessionID` is the session that launched the work, which may be a descendant.
+   */
+  background: ReadonlyArray<{ kind: "subagent" | "shell" | "codemode" | "image" | "video"; sessionID: string }>;
 }
 
 export interface OpenCodeV2SessionHook {

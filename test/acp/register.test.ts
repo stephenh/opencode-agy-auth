@@ -2488,6 +2488,7 @@ describe("registerAgyAcpProvider: idle subagents and orphaned turns", () => {
     const pool = new AgyProcessPool<any>();
     const entryDispose = vi.fn(async () => {});
     await pool.acquire("ses-sub", "fp-1", async () => ({
+      proc: { setIdleLimit: () => {} },
       busy: false,
       turn: undefined,
       dispose: entryDispose,
@@ -2530,11 +2531,11 @@ describe("registerAgyAcpProvider: idle subagents and orphaned turns", () => {
     const busyDispose = vi.fn(async () => {});
     const parkedDispose = vi.fn(async () => {});
     const errDispose = vi.fn(async () => {});
-    await pool.acquire("ses-sub", "fp-1", async () => ({ busy: false, turn: undefined, dispose: subDispose }));
-    await pool.acquire("ses-root", "fp-1", async () => ({ busy: false, turn: undefined, dispose: rootDispose }));
-    await pool.acquire("ses-busy", "fp-1", async () => ({ busy: true, turn: undefined, dispose: busyDispose }));
-    await pool.acquire("ses-parked", "fp-1", async () => ({ busy: false, turn: { done: Promise.resolve() }, dispose: parkedDispose }));
-    await pool.acquire("ses-err", "fp-1", async () => ({ busy: false, turn: undefined, dispose: errDispose }));
+    await pool.acquire("ses-sub", "fp-1", async () => ({ proc: { setIdleLimit: () => {} }, busy: false, turn: undefined, dispose: subDispose }));
+    await pool.acquire("ses-root", "fp-1", async () => ({ proc: { setIdleLimit: () => {} }, busy: false, turn: undefined, dispose: rootDispose }));
+    await pool.acquire("ses-busy", "fp-1", async () => ({ proc: { setIdleLimit: () => {} }, busy: true, turn: undefined, dispose: busyDispose }));
+    await pool.acquire("ses-parked", "fp-1", async () => ({ proc: { setIdleLimit: () => {} }, busy: false, turn: { done: Promise.resolve() }, dispose: parkedDispose }));
+    await pool.acquire("ses-err", "fp-1", async () => ({ proc: { setIdleLimit: () => {} }, busy: false, turn: undefined, dispose: errDispose }));
 
     await register(ctx, { pool });
     const handler = rec.hook("experimental.idle");
@@ -2566,6 +2567,41 @@ describe("registerAgyAcpProvider: idle subagents and orphaned turns", () => {
     expect(pool.get("ses-err")).toBeDefined();
   });
 
+  it("keeps agy alive longer while the session's own subagent is running", async () => {
+    // Given an idle session with a running agy process
+    const { ctx, rec } = fakeCtx();
+    const pool = new AgyProcessPool<any>();
+    const setIdleLimit = vi.fn();
+    await pool.acquire("ses-parent", "fp-1", async () => ({ proc: { setIdleLimit }, dispose: async () => {} }));
+    await register(ctx, { pool });
+    // When OpenCode reports that a subagent of this session is still running
+    await rec.hook("experimental.idle")({
+      sessionID: "ses-parent",
+      background: [{ kind: "subagent", sessionID: "ses-parent", childSessionID: "ses-child" }],
+    });
+    // Then agy may stay idle for two hours
+    expect(setIdleLimit.mock.calls).toEqual([[7_200_000]]);
+  });
+
+  it("keeps the normal idle limit when only shells or a descendant's subagents are running", async () => {
+    // Given an idle session with a running agy process
+    const { ctx, rec } = fakeCtx();
+    const pool = new AgyProcessPool<any>();
+    const setIdleLimit = vi.fn();
+    await pool.acquire("ses-parent", "fp-1", async () => ({ proc: { setIdleLimit }, dispose: async () => {} }));
+    await register(ctx, { pool });
+    // When OpenCode reports the session's own shell and its child's subagent
+    await rec.hook("experimental.idle")({
+      sessionID: "ses-parent",
+      background: [
+        { kind: "shell", sessionID: "ses-parent", shellID: "sh-1", command: "yarn dev" },
+        { kind: "subagent", sessionID: "ses-child", childSessionID: "ses-grandchild" },
+      ],
+    });
+    // Then agy keeps the normal idle limit
+    expect(setIdleLimit.mock.calls).toEqual([[undefined]]);
+  });
+
   it("re-checks busy/turn under session lock on experimental.idle before retiring", async () => {
     const { ctx, rec } = fakeCtx();
     let resolveGet!: (v: any) => void;
@@ -2573,7 +2609,7 @@ describe("registerAgyAcpProvider: idle subagents and orphaned turns", () => {
 
     const pool = new AgyProcessPool<any>();
     const entryDispose = vi.fn(async () => {});
-    const live = { busy: false, turn: undefined as any, dispose: entryDispose };
+    const live = { proc: { setIdleLimit: () => {} }, busy: false, turn: undefined as any, dispose: entryDispose };
     await pool.acquire("ses-race", "fp-1", async () => live);
 
     await register(ctx, { pool });
@@ -2607,8 +2643,8 @@ describe("registerAgyAcpProvider: idle subagents and orphaned turns", () => {
     const pool = new AgyProcessPool<any>();
     const oldDispose = vi.fn(async () => {});
     const newDispose = vi.fn(async () => {});
-    const oldLive = { busy: false, turn: undefined, dispose: oldDispose };
-    const newLive = { busy: false, turn: undefined, dispose: newDispose };
+    const oldLive = { proc: { setIdleLimit: () => {} }, busy: false, turn: undefined, dispose: oldDispose };
+    const newLive = { proc: { setIdleLimit: () => {} }, busy: false, turn: undefined, dispose: newDispose };
     await pool.acquire("ses-replace", "fp-1", async () => oldLive);
 
     await register(ctx, { pool });

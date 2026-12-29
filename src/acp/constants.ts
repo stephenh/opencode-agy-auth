@@ -10,6 +10,12 @@ export const HANDOVER_TIMEOUT_MS = 10_000;
 export const RPC_CONTROL_TIMEOUT_MS = 30_000;
 export const SESSION_CLOSE_TIMEOUT_MS = 5_000;
 export const IDLE_TIMEOUT_MS = 300_000;
+/**
+ * How long agy may stay idle while its session waits for a background subagent (2 hours).
+ * When a user stops the whole session tree, OpenCode doesn't wake the session with a subagent result.
+ * Without a limit, agy would then stay in memory until OpenCode exits.
+ */
+export const SUBAGENT_IDLE_TIMEOUT_MS = 7_200_000;
 /** Assumed Gemini implicit prompt-cache TTL; idle turns past this reset cached-prefix attribution. */
 export const PROMPT_CACHE_TTL_MS = 300_000;
 /** How long plugin setup waits for the first `agy models` before returning. */

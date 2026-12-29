@@ -14,7 +14,7 @@ The former direct Code Assist provider `google-agy` (OAuth, `models.json`, `agy_
 |---|---|
 | `constants.ts` | ids, env keys, timeouts, allowed built-ins, `MIN_AGY_VERSION` |
 | `binary.ts` | resolves `OPENCODE_AGY_PATH` or `agy` on `PATH`, probes the version, lists models |
-| `rpc.ts`, `process.ts` | NDJSON JSON-RPC connection and per-session `agy acp` process pool (startup 60 s, 10 s reload handover, idle kill 5 min). Plain `spawn`, no shell; `session/new` always sends `mcpServers: []` |
+| `rpc.ts`, `process.ts` | NDJSON JSON-RPC connection and per-session `agy acp` process pool (startup 60 s, 10 s reload handover, idle kill 5 min, or 2 h while a background subagent runs). Plain `spawn`, no shell; `session/new` always sends `mcpServers: []` |
 | `mcp-bridge.ts` + `agy-plugin/bridge-proxy.mjs` | local MCP bridge (127.0.0.1, random port, 32-byte hex bearer token passed to the child only as `AGY_ACP_BRIDGE_URL` / `AGY_ACP_BRIDGE_TOKEN`). agy hard-times MCP calls out at 180 s; the bridge soft-replies at 170 s |
 | `agy-plugin.ts` | installs the shipped `agy-plugin/` as global agy plugin `opencode-bridge` via `agy plugin install` only (never edits `~/.gemini/config/*` by hand); one-time notice |
 | `permission.ts` | `allow_once` only for bridge `call_mcp_tool`, `reject_once` otherwise (agy `read_file` is rejected: reads go through OpenCode `read` so OpenCode permission rules apply). Allowed provider-executed built-ins: `list_resources`, `read_resource`, `manage_task`; any other tool name (including `read_file`) cancels the turn |

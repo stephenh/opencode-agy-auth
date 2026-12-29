@@ -248,6 +248,8 @@ export class AgyAcpProcess {
   private permissionHandler?: (r: AcpPermissionRequest) => AcpPermissionResponse | Promise<AcpPermissionResponse>;
   private idleTimer?: ReturnType<typeof setTimeout>;
   private inflightPrompts = 0;
+  /** How long agy may stay idle before it exits: `idleTimeoutMs` unless `setIdleLimit` changed it. */
+  private idleLimitMs: number;
   private hasExited = false;
   private disposePromise?: Promise<void>;
 
@@ -260,6 +262,7 @@ export class AgyAcpProcess {
     exited: Promise<AgyExit>,
   ) {
     this.exited = exited;
+    this.idleLimitMs = idleTimeoutMs;
     void exited.then(() => {
       this.hasExited = true;
       if (this.idleTimer) clearTimeout(this.idleTimer);
@@ -393,8 +396,14 @@ export class AgyAcpProcess {
         return;
       }
       void this.dispose();
-    }, this.idleTimeoutMs);
+    }, this.idleLimitMs);
     this.idleTimer.unref?.();
+  }
+
+  /** Sets how long agy may stay idle before it exits, or restores the normal limit when `limitMs` is undefined. */
+  setIdleLimit(limitMs: number | undefined): void {
+    this.idleLimitMs = limitMs ?? this.idleTimeoutMs;
+    this.touch();
   }
 
   private async rpc<T>(method: string, params: unknown, timeoutMs?: number): Promise<T> {

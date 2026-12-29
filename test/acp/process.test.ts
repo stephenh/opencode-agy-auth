@@ -489,6 +489,44 @@ describe("AgyAcpProcess", () => {
     });
   });
 
+  it("exits after a raised idle limit instead of the normal one", async () => {
+    // Given a process that exits after 100 ms without activity
+    const t = setup([INIT], { idleTimeoutMs: 100 });
+    const p = await t.start();
+    // When a caller raises its idle limit to 600 ms
+    p.setIdleLimit(600);
+    // Then it is still running after the original limit, and exits after the new one
+    const early = await Promise.race([p.exited.then(() => "exited"), sleep(300).then(() => "alive")]);
+    expect(early).toBe("alive");
+    await p.exited;
+  });
+
+  it("exits after the normal idle limit once a caller restores it", async () => {
+    // Given a process that exits after 100 ms without activity
+    const t = setup([INIT], { idleTimeoutMs: 100 });
+    const p = await t.start();
+    // And a caller raised its idle limit to a minute
+    p.setIdleLimit(60_000);
+    // When the caller restores the normal limit
+    p.setIdleLimit(undefined);
+    // Then the process exits after the normal limit
+    const later = await Promise.race([p.exited.then(() => "exited"), sleep(2000).then(() => "alive")]);
+    expect(later).toBe("exited");
+  });
+
+  it("keeps a raised idle limit when a user interrupts a prompt", async () => {
+    // Given a process that exits after 100 ms without activity
+    const t = setup([INIT, { expect: "session/prompt", reply: { stopReason: "cancelled" } }], { idleTimeoutMs: 100 });
+    const p = await t.start();
+    // And a caller raised its idle limit to a minute
+    p.setIdleLimit(60_000);
+    // When a user interrupts the next prompt
+    await p.prompt("s1", [{ type: "text", text: "hi" }]);
+    // Then the process outlives the normal limit
+    const later = await Promise.race([p.exited.then(() => "exited"), sleep(300).then(() => "alive")]);
+    expect(later).toBe("alive");
+  });
+
   it("sends media blocks the agent advertises in promptCapabilities", async () => {
     const t = setup([
       {
