@@ -277,6 +277,19 @@ describe("renderCheckpoint / renderToolIndex", () => {
     expect(out).toContain("Arguments");
   });
 
+  it("tool index tells the model that OpenCode subagents keep running when agy restarts", () => {
+    // Given a session with an OpenCode tool
+    const tools = [{ name: "read", inputSchema: {} }];
+    // When the plugin renders the tool index
+    const out = renderToolIndex(tools);
+    // Then it ends by telling the model not to act on agy's restart notice
+    expect(out.split("\n").at(-1)).toBe(
+      'After an idle period, agy may say that your subagents and background tasks were "stopped due to server restart". ' +
+        "That notice covers only agy's own tasks: OpenCode subagents and background commands keep running. " +
+        "Do not relaunch, resume or kill them because of it; OpenCode sends a <background-result> when each one finishes.",
+    );
+  });
+
   it("tool index sorts tools by name for a deterministic prompt prefix", () => {
     const a = { name: "alpha", description: "A", inputSchema: {} };
     const b = { name: "beta", description: "B", inputSchema: {} };

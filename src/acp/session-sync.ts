@@ -192,6 +192,12 @@ export function renderToolIndex(tools: BridgeToolDef[]): string {
       "Read files with the OpenCode read tool through call_mcp_tool; agy built-in read_file is disabled. " +
       "Available tools:",
     ...lines,
+    // When we resume a session in a new agy process, agy tells the model that a restart stopped its subagents.
+    // OpenCode runs the model's subagents outside agy, so they keep running while agy restarts.
+    // Without this line, the model launches a second copy of a subagent that is still working.
+    'After an idle period, agy may say that your subagents and background tasks were "stopped due to server restart". ' +
+      "That notice covers only agy's own tasks: OpenCode subagents and background commands keep running. " +
+      "Do not relaunch, resume or kill them because of it; OpenCode sends a <background-result> when each one finishes.",
   ].join("\n");
 }
 
